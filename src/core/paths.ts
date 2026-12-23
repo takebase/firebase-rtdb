@@ -1,11 +1,14 @@
 /** The only non-Firebase database URL accepted: the fixed local demo emulator. */
 const EMULATOR_URL = "http://127.0.0.1:9000";
 
-/** The only accepted Auth emulator origin, used to sign in to the database emulator as a real user. */
+/** The only accepted Auth emulator origin, for signing in to the database emulator as a real user. */
 const AUTH_EMULATOR_URL = "http://127.0.0.1:9099";
 
 /** Emulator database name (its ?ns= value) used when none is configured. */
-const DEFAULT_EMULATOR_NAMESPACE = "demo-takebase-default-rtdb";
+const DEFAULT_EMULATOR_NAMESPACE = "demo-otp-local-default-rtdb";
+
+/** The database root; accepted only by getShallow. */
+const ROOT_PATH = "/";
 
 const MAX_KEY_BYTES = 768;
 const FORBIDDEN_KEY_CHARS = ".#$[]/";
@@ -82,4 +85,5 @@ export {
 	isFirebaseHost,
 	isValidKey,
 	parseLiveOrigin,
+	ROOT_PATH,
 };

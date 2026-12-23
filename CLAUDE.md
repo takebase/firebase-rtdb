@@ -9,7 +9,7 @@ OpenCode plans interactively. Claude Code implements the human-selected issue. M
 
 If the human has not explicitly named the current Multica project, ask: "Which Multica project should I use for this folder?" Wait for the answer. Use the Multica CLI to resolve its project and workspace IDs and verify that its attached local directory matches the current repository root. Stop on a missing or mismatched attachment.
 
-The verified identity is **takebase/firebase-rtdb** (`00ddb0ab-ec04-4f03-bf3b-e7d83a025cfc`), workspace Segutrends (`237ef0f7-262b-4830-9d1a-c86b40b59fda`), root `/Volumes/Workspace/dev-drakecall/packages/node/takebase/firebase-rtdb`. Reverify it each session; stored identity is not permission to skip the CLI or human selection. Verified commands are listed in PROJECT_GUIDE.md.
+The verified identity is **takebase/firebase-rtdb** (`47a08b2e-5c15-42be-ba42-6e67f27da8f5`), workspace takebase (`32f24547-641f-44e5-bea6-00215020cdf6`), root `/Volumes/Workspace/dev-drakecall/packages/node/takebase/firebase-rtdb`. Reverify it each session; stored identity is not permission to skip the CLI or human selection. Verified commands are listed in PROJECT_GUIDE.md.
 
 Read PROJECT_GUIDE.md, JUMBO.md and the local skill for the requested work. Before source edits read `.agents/skills/execute-approved-plan/SKILL.md`. For separately authorized Git delivery read `.agents/skills/commit-and-close-issue/SKILL.md` in the same implementing session.
 
@@ -21,7 +21,7 @@ Use direct `multica` commands for the human's requested project and issue operat
 
 1. The human names the wave and selects the issue. Do not choose or start work independently.
 2. Read the selected issue, latest comments, accepted plan and decisions with the Multica CLI, then map the relevant code (CodeGraph when `.codegraph/` exists, codebase-memory-mcp otherwise).
-3. Before edits run `wavelens status --repo <root>`, conditionally `wavelens begin <issue-key> --repo <root> --wave <label> --workspace-id 237ef0f7-262b-4830-9d1a-c86b40b59fda`, and recheck. Require the matching pre-edit baseline. Never replace another wave automatically.
+3. Before edits run `wavelens status --repo <root>`, conditionally `wavelens begin <issue-key> --repo <root> --wave <label> --workspace-id 32f24547-641f-44e5-bea6-00215020cdf6`, and recheck. Require the matching pre-edit baseline. Never replace another wave automatically.
 4. Implement the approved scope. Run checks through `wavelens record --repo <root> --scope local -- <command>`. Preserve failures and distinguish unavailable checks from passed checks.
 5. At each agreed checkpoint, post a `multica issue comment add` with what changed, checks passed/failed/unavailable and remaining work. Check patch scope and privacy, then run `wavelens preview --no-open --publish --repo <root>` (retry `wavelens publish` if only publication failed).
 6. Stop for human review.

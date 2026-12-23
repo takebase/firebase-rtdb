@@ -92,7 +92,7 @@ const readLimited = async (response: Response, maxBytes: number, signal: AbortSi
 /** Strict UTF-8 JSON decoding; returns NO_VALUE on any failure. */
 const parseJson = (bytes: Uint8Array): unknown => {
 	try {
-		return JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes));
+		return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
 	} catch {
 		return NO_VALUE;
 	}

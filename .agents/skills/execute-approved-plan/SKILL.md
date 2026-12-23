@@ -36,7 +36,7 @@ Stop after this issue. No agent assignment/dispatch, wakeups, schedules, automat
 
 ## Project identity, recordkeeping and conventions
 
-Reverify the human-named project via direct Multica CLI and its attached directory. Expected project: takebase/firebase-rtdb `00ddb0ab-ec04-4f03-bf3b-e7d83a025cfc`; workspace `237ef0f7-262b-4830-9d1a-c86b40b59fda`; root `/Volumes/Workspace/dev-drakecall/packages/node/takebase/firebase-rtdb`. Resolve profile/issue/wave each time. Gather selected issues/sub-issues, comments, handoff and decisions before code mapping. Only the commands listed in PROJECT_GUIDE.md are verified; proposed paths/commands are not evidence of implementation.
+Reverify the human-named project via direct Multica CLI and its attached directory. Expected project: takebase/firebase-rtdb `47a08b2e-5c15-42be-ba42-6e67f27da8f5`; workspace `32f24547-641f-44e5-bea6-00215020cdf6`; root `/Volumes/Workspace/dev-drakecall/packages/node/takebase/firebase-rtdb`. Resolve profile/issue/wave each time. Gather selected issues/sub-issues, comments, handoff and decisions before code mapping. Only the commands listed in PROJECT_GUIDE.md are verified; proposed paths/commands are not evidence of implementation.
 
 Direct CLI project/issue work is permitted within human scope without dispatch. Read current content, preserve unrelated content, verify saved results, use supported file/stdin flags for long content and avoid wrappers concealing CLI calls. Never bypass safety protections or write placeholder descriptions.
 
