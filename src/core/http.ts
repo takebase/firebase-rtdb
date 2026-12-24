@@ -23,7 +23,11 @@ const transportError = (error: unknown, signal: AbortSignal, caller?: AbortSigna
  * aborts. Guards against a fetch or body stream that ignores its signal.
  */
 const abortable = <T>(promise: Promise<T>, signal: AbortSignal): Promise<T> => {
-	if (signal.aborted) return Promise.reject(signal.reason);
+	if (signal.aborted) {
+		// Mark the promise handled: a caller that gave up must not turn its later failure unhandled.
+		promise.catch(() => {});
+		return Promise.reject(signal.reason);
+	}
 	return new Promise<T>((resolve, reject) => {
 		const onAbort = () => reject(signal.reason);
 		signal.addEventListener("abort", onAbort, { once: true });

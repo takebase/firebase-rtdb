@@ -5,7 +5,6 @@ import type { FirebaseClient } from "../../src/core/index.ts";
 import {
 	AUTH_EMULATOR_URL,
 	createClient,
-	DEFAULT_EMULATOR_NAMESPACE,
 	EMULATOR_URL,
 	FirebaseRtdbError,
 	isRetryable,
@@ -13,7 +12,7 @@ import {
 	ROOT_PATH,
 	SERVER_TIMESTAMP,
 } from "../../src/core/index.ts";
-import { empty, hang, json, live, refreshed, scriptedFetch, signIn } from "./helpers.ts";
+import { empty, hang, json, live, NAMESPACE, refreshed, scriptedFetch, signIn } from "./helpers.ts";
 
 const rejectsWith = (promise: Promise<unknown>, code: string) =>
 	assert.rejects(promise, (error: unknown) => error instanceof FirebaseRtdbError && error.code === code);
@@ -49,15 +48,41 @@ test("requires all three credentials for a live database", () => {
 
 test("emulator requests use the namespace and owner bearer, never credentials", async () => {
 	const { fetch, callAt } = scriptedFetch(() => json({ a: 1 }));
-	const client = createClient({ databaseURL: `${EMULATOR_URL}/`, apiKey: "ignored", fetch });
+	const client = createClient({
+		databaseURL: `${EMULATOR_URL}/`,
+		emulatorNamespace: NAMESPACE,
+		apiKey: "ignored",
+		fetch,
+	});
 	assert.equal(client.mode, "emulator");
 	assert.deepEqual(await client.get("otp/abc"), { a: 1 });
 	const call = callAt(0);
 	assert.equal(call.url.origin, EMULATOR_URL);
 	assert.equal(call.url.pathname, "/otp/abc.json");
-	assert.equal(call.url.searchParams.get("ns"), DEFAULT_EMULATOR_NAMESPACE);
+	assert.equal(call.url.searchParams.get("ns"), NAMESPACE);
 	assert.equal(call.url.searchParams.has("auth"), false);
 	assert.equal((call.init.headers as Record<string, string>).Authorization, "Bearer owner");
+});
+
+test("the emulator refuses a missing namespace before any request, and says what to set", () => {
+	const { fetch, calls } = scriptedFetch();
+	const withSignIn = { authEmulatorURL: AUTH_EMULATOR_URL, email: live.email, password: live.password };
+	for (const options of [{}, { emulatorNamespace: "" }, withSignIn, { ...withSignIn, emulatorNamespace: "" }]) {
+		assert.throws(() => createClient({ databaseURL: EMULATOR_URL, ...options, fetch }), {
+			code: "invalid_options",
+			message:
+				"emulator namespace is required: set emulatorNamespace to <project>-default-rtdb of the project the emulators run under",
+		});
+	}
+	assert.throws(() => createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: "a/b", fetch }), {
+		code: "invalid_options",
+		message: "emulator namespace must be a valid Firebase key",
+	});
+	assert.equal(calls.length, 0);
+	// Firebase targets ignore the option, even a missing, empty or invalid one.
+	for (const emulatorNamespace of [undefined, "", "a/b"]) {
+		assert.equal(createClient({ ...live, emulatorNamespace, fetch }).mode, "live");
+	}
 });
 
 test("signs in once and reuses the token, including for concurrent requests", async () => {
@@ -199,7 +224,7 @@ test("validates paths and values before any request", async () => {
 
 test("trims surrounding slashes and percent-encodes keys", async () => {
 	const { fetch, callAt } = scriptedFetch(() => json(null));
-	await createClient({ databaseURL: EMULATOR_URL, fetch }).get("/otp/a b%/");
+	await createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE, fetch }).get("/otp/a b%/");
 	assert.equal(callAt(0).url.pathname, "/otp/a%20b%25.json");
 });
 
@@ -223,7 +248,7 @@ test("redirects, oversized and malformed bodies fail without following or parsin
 		() => new Response("{not json", { status: 200 }),
 		() => new Response(new Uint8Array([0x22, 0xff, 0x22]), { status: 200 }),
 	);
-	const client = createClient({ databaseURL: EMULATOR_URL, maxResponseBytes: 50, fetch });
+	const client = createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE, maxResponseBytes: 50, fetch });
 	await rejectsWith(client.get("a"), "request_failed");
 	await rejectsWith(client.get("a"), "response_too_large");
 	await rejectsWith(client.get("a"), "invalid_response");
@@ -255,7 +280,7 @@ test("over-size bodies are response_too_large for get, getShallow and push", asy
 		() => new Response("{not json", { status: 200 }),
 		() => new Response("{not json", { status: 200 }),
 	);
-	const client = createClient({ databaseURL: EMULATOR_URL, maxResponseBytes: 50, fetch });
+	const client = createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE, maxResponseBytes: 50, fetch });
 	for (const read of [() => client.get("a"), () => client.getShallow("a"), () => client.push("a", 1)]) {
 		for (let i = 0; i < 2; i++) {
 			await assert.rejects(read(), (error: unknown) => {
@@ -276,7 +301,7 @@ test("a Firebase-style 400 reply is request_failed", async () => {
 		() => json({ error: "Data requested exceeds the maximum size that can be accessed with a single request." }, 400),
 		() => json({ error: "Data requested exceeds the maximum size that can be accessed with a single request." }, 400),
 	);
-	const client = createClient({ databaseURL: EMULATOR_URL, fetch });
+	const client = createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE, fetch });
 	await rejectsWith(client.get("a"), "request_failed");
 	await assert.rejects(client.getShallow("a"), (error: unknown) => {
 		assert.ok(error instanceof FirebaseRtdbError);
@@ -314,21 +339,21 @@ test("getShallow returns child keys or the primitive and sends shallow=true", as
 
 test("getShallow on the emulator sends only ns and shallow", async () => {
 	const { fetch, callAt } = scriptedFetch(() => json({ a: true }));
-	await createClient({ databaseURL: EMULATOR_URL, fetch }).getShallow("a");
+	await createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE, fetch }).getShallow("a");
 	assert.deepEqual([...callAt(0).url.searchParams.keys()].sort(), ["ns", "shallow"]);
 });
 
 test("getShallow rejects objects that are not a map of valid keys to true", async () => {
 	const bad = [{ a: 1 }, { a: true, b: { c: true } }, { a: "true" }, [true], { "a.b": true }];
 	const { fetch } = scriptedFetch(...bad.map((value) => () => json(value)));
-	const client = createClient({ databaseURL: EMULATOR_URL, fetch });
+	const client = createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE, fetch });
 	for (let i = 0; i < bad.length; i++) await rejectsWith(client.getShallow("a"), "invalid_response");
 });
 
 test("ROOT_PATH reads the root only through getShallow", async () => {
 	assert.equal(ROOT_PATH, "/");
 	const { fetch, calls, callAt } = scriptedFetch(() => json({ a: true }));
-	const client = createClient({ databaseURL: EMULATOR_URL, fetch });
+	const client = createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE, fetch });
 	assert.deepEqual(await client.getShallow(ROOT_PATH), { a: true });
 	assert.equal(callAt(0).url.pathname, "/.json");
 	assert.equal(callAt(0).url.searchParams.get("shallow"), "true");
@@ -359,20 +384,29 @@ test("getShallow keeps denial, timeout, abort and no-redirect behavior", async (
 		() => new Response(null, { status: 307, headers: { Location: "https://evil.example/" } }),
 	);
 	await rejectsWith(
-		createClient({ databaseURL: EMULATOR_URL, fetch: redirect.fetch }).getShallow("a"),
+		createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE, fetch: redirect.fetch }).getShallow("a"),
 		"request_failed",
 	);
 	assert.equal(redirect.calls.length, 1);
 
 	const timeout = scriptedFetch(hang);
 	await rejectsWith(
-		createClient({ databaseURL: EMULATOR_URL, timeoutMs: 20, fetch: timeout.fetch }).getShallow("a"),
+		createClient({
+			databaseURL: EMULATOR_URL,
+			emulatorNamespace: NAMESPACE,
+			timeoutMs: 20,
+			fetch: timeout.fetch,
+		}).getShallow("a"),
 		"timeout",
 	);
 
 	const aborted = scriptedFetch(hang);
 	const controller = new AbortController();
-	const pending = createClient({ databaseURL: EMULATOR_URL, fetch: aborted.fetch }).getShallow("a", {
+	const pending = createClient({
+		databaseURL: EMULATOR_URL,
+		emulatorNamespace: NAMESPACE,
+		fetch: aborted.fetch,
+	}).getShallow("a", {
 		signal: controller.signal,
 	});
 	controller.abort();
@@ -382,29 +416,47 @@ test("getShallow keeps denial, timeout, abort and no-redirect behavior", async (
 test("distinguishes timeout, caller abort and connection failure", async () => {
 	const timeout = scriptedFetch(hang);
 	await rejectsWith(
-		createClient({ databaseURL: EMULATOR_URL, timeoutMs: 20, fetch: timeout.fetch }).get("a"),
+		createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE, timeoutMs: 20, fetch: timeout.fetch }).get(
+			"a",
+		),
 		"timeout",
 	);
 
 	const aborted = scriptedFetch(hang);
 	const controller = new AbortController();
-	const pending = createClient({ databaseURL: EMULATOR_URL, fetch: aborted.fetch }).get("a", {
-		signal: controller.signal,
-	});
+	const pending = createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE, fetch: aborted.fetch }).get(
+		"a",
+		{
+			signal: controller.signal,
+		},
+	);
 	controller.abort();
 	await rejectsWith(pending, "aborted");
 
 	const broken = scriptedFetch(() => Promise.reject(new TypeError("fetch failed")));
-	await rejectsWith(createClient({ databaseURL: EMULATOR_URL, fetch: broken.fetch }).get("a"), "connection_failed");
+	await rejectsWith(
+		createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE, fetch: broken.fetch }).get("a"),
+		"connection_failed",
+	);
 });
 
 test("the deadline also covers a stalled body and a fetch that ignores its signal", async () => {
 	const stalled = new ReadableStream<Uint8Array>({ pull: () => new Promise(() => {}) });
 	const body = scriptedFetch(() => new Response(stalled, { status: 200 }));
-	await rejectsWith(createClient({ databaseURL: EMULATOR_URL, timeoutMs: 20, fetch: body.fetch }).get("a"), "timeout");
+	await rejectsWith(
+		createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE, timeoutMs: 20, fetch: body.fetch }).get(
+			"a",
+		),
+		"timeout",
+	);
 
 	const deaf = scriptedFetch(() => new Promise<Response>(() => {}));
-	await rejectsWith(createClient({ databaseURL: EMULATOR_URL, timeoutMs: 20, fetch: deaf.fetch }).get("a"), "timeout");
+	await rejectsWith(
+		createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE, timeoutMs: 20, fetch: deaf.fetch }).get(
+			"a",
+		),
+		"timeout",
+	);
 });
 
 test("a caller abort while waiting for sign-in does not cancel the shared sign-in", async () => {
@@ -425,6 +477,22 @@ test("a caller abort while waiting for sign-in does not cancel the shared sign-i
 	await rejectsWith(first, "aborted");
 	release();
 	assert.equal(await second, "second");
+});
+
+test("a failed sign-in started by an already-aborted request is never an unhandled rejection", async () => {
+	const unhandled: unknown[] = [];
+	const listener = (reason: unknown) => unhandled.push(reason);
+	process.on("unhandledRejection", listener);
+	try {
+		const { fetch } = scriptedFetch(json({ error: { message: "INVALID_PASSWORD" } }, 400));
+		const controller = new AbortController();
+		controller.abort();
+		await rejectsWith(createClient({ ...live, fetch }).get("a", { signal: controller.signal }), "aborted");
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		assert.deepEqual(unhandled, []);
+	} finally {
+		process.off("unhandledRejection", listener);
+	}
 });
 
 test("errors never include URLs, tokens or credentials", async () => {
@@ -518,7 +586,7 @@ test("query maps null to an empty record and an array to its keys", async () => 
 		() => json(5),
 		() => json("x"),
 	);
-	const client = createClient({ databaseURL: EMULATOR_URL, fetch });
+	const client = createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE, fetch });
 	assert.deepEqual(await client.query("a", byTs), {});
 	assert.deepEqual(await client.query("a", byTs), { 1: { ts: 1 }, 3: false });
 	await rejectsWith(client.query("a", byTs), "invalid_response");
@@ -551,7 +619,7 @@ test("invalid query options fail before any request", async () => {
 test("a 400 is query_rejected for query only", async () => {
 	const missingIndex = () => json({ error: "Index not defined" }, 400);
 	const { fetch, remaining } = scriptedFetch(missingIndex, missingIndex, missingIndex);
-	const client = createClient({ databaseURL: EMULATOR_URL, fetch });
+	const client = createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE, fetch });
 	await rejectsWith(client.query("a", byTs), "query_rejected");
 	await rejectsWith(client.getWithETag("a"), "request_failed");
 	await rejectsWith(client.deleteIfMatch("a", "e1"), "request_failed");
@@ -568,7 +636,7 @@ test("getWithETag returns the value and the exact ETag", async () => {
 		() => withETag(1, 'W/"q"'),
 		() => json(1),
 	);
-	const client = createClient({ databaseURL: EMULATOR_URL, fetch });
+	const client = createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE, fetch });
 	assert.deepEqual(await client.getWithETag("a"), { value: { v: 1 }, etag: "LkoDN24+/8=" });
 	assert.deepEqual(await client.getWithETag("a"), { value: null, etag: "null_etag" });
 	assert.deepEqual(await client.getWithETag("a"), { value: 1, etag: 'W/"q"' });
@@ -580,7 +648,7 @@ test("getWithETag returns the value and the exact ETag", async () => {
 test("getWithETag rejects a missing or unusable ETag", async () => {
 	const etags = [undefined, "", "*", "a b", "\u00e9"];
 	const { fetch } = scriptedFetch(...etags.map((etag) => () => withETag(1, etag)));
-	const client = createClient({ databaseURL: EMULATOR_URL, fetch });
+	const client = createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE, fetch });
 	for (const _etag of etags) await rejectsWith(client.getWithETag("a"), "invalid_response");
 });
 
@@ -589,7 +657,7 @@ test("deleteIfMatch sends the exact ETag and accepts 200 or 204", async () => {
 		() => json(null),
 		() => empty(),
 	);
-	const client = createClient({ databaseURL: EMULATOR_URL, fetch });
+	const client = createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE, fetch });
 	assert.equal(await client.deleteIfMatch("a/b", '"e+/1="'), undefined);
 	assert.equal(await client.deleteIfMatch("a/b", "e2"), undefined);
 	assert.equal(callAt(0).init.method, "DELETE");
@@ -603,7 +671,7 @@ test("setIfMatch sends the value with the exact ETag and accepts 200 or 204", as
 		() => json({ revision: 2 }),
 		() => empty(),
 	);
-	const client = createClient({ databaseURL: EMULATOR_URL, fetch });
+	const client = createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE, fetch });
 	assert.equal(await client.setIfMatch("a/b", { revision: 2, at: SERVER_TIMESTAMP }, '"e+/1="'), undefined);
 	assert.equal(await client.setIfMatch("a/b", null, "e2"), undefined);
 	const put = callAt(0);
@@ -620,7 +688,7 @@ test("setIfMatch sends the value with the exact ETag and accepts 200 or 204", as
 
 test("setIfMatch rejects unusable ETags and values before any request", async () => {
 	const { fetch, calls } = scriptedFetch();
-	const client = createClient({ databaseURL: EMULATOR_URL, fetch });
+	const client = createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE, fetch });
 	for (const etag of ["", "*", " * ", "a\r\nX: 1", "a\0", "\u20ac", undefined, null, 1]) {
 		await assert.rejects(client.setIfMatch("a", 1, etag as never), {
 			code: "invalid_value",
@@ -659,7 +727,7 @@ test("setIfMatch reports a 412 as precondition_failed, sent once and without det
 
 test("deleteIfMatch rejects unusable ETags before any request", async () => {
 	const { fetch, calls } = scriptedFetch();
-	const client = createClient({ databaseURL: EMULATOR_URL, fetch });
+	const client = createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE, fetch });
 	for (const etag of ["", "*", " * ", "a\r\nX: 1", "a\0", "\u20ac", undefined, null, 1]) {
 		await assert.rejects(client.deleteIfMatch("a", etag as never), {
 			code: "invalid_value",
@@ -733,7 +801,7 @@ test("concurrent query and ETag operations share one sign-in and one refresh", a
 test("query and the ETag operations share the request rules", async () => {
 	for (const run of operations) {
 		const untouched = scriptedFetch();
-		const local = createClient({ databaseURL: EMULATOR_URL, fetch: untouched.fetch });
+		const local = createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE, fetch: untouched.fetch });
 		for (const path of ["", ROOT_PATH, "a//b"]) await rejectsWith(run(local, path), "invalid_path");
 		assert.equal(untouched.calls.length, 0);
 
@@ -754,18 +822,24 @@ test("query and the ETag operations share the request rules", async () => {
 		const redirect = scriptedFetch(
 			() => new Response(null, { status: 307, headers: { Location: "https://evil.example/" } }),
 		);
-		await rejectsWith(run(createClient({ databaseURL: EMULATOR_URL, fetch: redirect.fetch }), "a"), "request_failed");
+		await rejectsWith(
+			run(createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE, fetch: redirect.fetch }), "a"),
+			"request_failed",
+		);
 		assert.equal(redirect.callAt(0).init.redirect, "manual");
 
 		const slow = scriptedFetch(hang);
 		await rejectsWith(
-			run(createClient({ databaseURL: EMULATOR_URL, timeoutMs: 20, fetch: slow.fetch }), "a"),
+			run(
+				createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE, timeoutMs: 20, fetch: slow.fetch }),
+				"a",
+			),
 			"timeout",
 		);
 
 		const controller = new AbortController();
 		const pending = run(
-			createClient({ databaseURL: EMULATOR_URL, fetch: scriptedFetch(hang).fetch }),
+			createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE, fetch: scriptedFetch(hang).fetch }),
 			"a",
 			controller.signal,
 		);
@@ -776,7 +850,12 @@ test("query and the ETag operations share the request rules", async () => {
 		() => withETag("x".repeat(100), "e1"),
 		() => withETag("x".repeat(100), "e1"),
 	);
-	const capped = createClient({ databaseURL: EMULATOR_URL, maxResponseBytes: 50, fetch: large.fetch });
+	const capped = createClient({
+		databaseURL: EMULATOR_URL,
+		emulatorNamespace: NAMESPACE,
+		maxResponseBytes: 50,
+		fetch: large.fetch,
+	});
 	await rejectsWith(capped.query("a", byTs), "response_too_large");
 	await rejectsWith(capped.getWithETag("a"), "response_too_large");
 });
@@ -829,6 +908,7 @@ test("the Auth emulator sign-in uses a given apiKey, and a denied read is denied
 	const { fetch, callAt } = scriptedFetch(signIn("user-token"), () => json({ error: "Permission denied" }, 401));
 	const client = createClient({
 		databaseURL: EMULATOR_URL,
+		emulatorNamespace: NAMESPACE,
 		authEmulatorURL: AUTH_EMULATOR_URL,
 		apiKey: "local-key",
 		email: live.email,
@@ -837,11 +917,11 @@ test("the Auth emulator sign-in uses a given apiKey, and a denied read is denied
 	});
 	await rejectsWith(client.get("a"), "denied");
 	assert.equal(callAt(0).url.searchParams.get("key"), "local-key");
-	assert.equal(callAt(1).url.searchParams.get("ns"), DEFAULT_EMULATOR_NAMESPACE);
+	assert.equal(callAt(1).url.searchParams.get("ns"), NAMESPACE);
 });
 
 test("without authEmulatorURL the emulator never reads the credentials", () => {
-	const options = { databaseURL: EMULATOR_URL } as Parameters<typeof createClient>[0];
+	const options = { databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE } as Parameters<typeof createClient>[0];
 	for (const name of ["apiKey", "email", "password"]) {
 		Object.defineProperty(options, name, {
 			enumerable: true,
@@ -862,21 +942,39 @@ test("the Auth emulator is accepted only at its fixed local URL, with credential
 		"https://127.0.0.1:9099",
 		"http://127.0.0.1:9099/x",
 	]) {
-		assert.throws(() => createClient({ databaseURL: EMULATOR_URL, authEmulatorURL, ...user }), {
-			code: "invalid_options",
-		});
+		assert.throws(
+			() => createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE, authEmulatorURL, ...user }),
+			{
+				code: "invalid_options",
+			},
+		);
 	}
-	assert.throws(() => createClient({ databaseURL: EMULATOR_URL, authEmulatorURL: AUTH_EMULATOR_URL }), {
-		code: "invalid_options",
-	});
 	assert.throws(
-		() => createClient({ databaseURL: EMULATOR_URL, authEmulatorURL: AUTH_EMULATOR_URL, email: live.email }),
+		() => createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE, authEmulatorURL: AUTH_EMULATOR_URL }),
 		{
 			code: "invalid_options",
 		},
 	);
 	assert.throws(
-		() => createClient({ databaseURL: EMULATOR_URL, authEmulatorURL: AUTH_EMULATOR_URL, password: live.password }),
+		() =>
+			createClient({
+				databaseURL: EMULATOR_URL,
+				emulatorNamespace: NAMESPACE,
+				authEmulatorURL: AUTH_EMULATOR_URL,
+				email: live.email,
+			}),
+		{
+			code: "invalid_options",
+		},
+	);
+	assert.throws(
+		() =>
+			createClient({
+				databaseURL: EMULATOR_URL,
+				emulatorNamespace: NAMESPACE,
+				authEmulatorURL: AUTH_EMULATOR_URL,
+				password: live.password,
+			}),
 		{
 			code: "invalid_options",
 		},
@@ -899,7 +997,7 @@ test("throttling and server errors are unavailable and retryable; other failures
 		hang,
 		() => Promise.reject(new TypeError("fetch failed")),
 	);
-	const client = createClient({ databaseURL: EMULATOR_URL, timeoutMs: 20, fetch });
+	const client = createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE, timeoutMs: 20, fetch });
 	const codes: string[] = [];
 	const retryable: boolean[] = [];
 	for (let i = 0; i < statuses.length + 2; i++) {
@@ -935,7 +1033,7 @@ test("operation-specific codes still win over unavailable, and writes report una
 		() => json({ error: "x" }, 503),
 		() => json({ error: "x" }, 502),
 	);
-	const client = createClient({ databaseURL: EMULATOR_URL, fetch });
+	const client = createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: NAMESPACE, fetch });
 	await rejectsWith(client.query("a", { orderBy: "n", limitToFirst: 1 }), "query_rejected");
 	await rejectsWith(client.deleteIfMatch("a", "e1"), "precondition_failed");
 	await rejectsWith(client.set("a", 1), "unavailable");

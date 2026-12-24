@@ -1,13 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {
-	AUTH_EMULATOR_URL,
-	createClient,
-	DEFAULT_EMULATOR_NAMESPACE,
-	EMULATOR_URL,
-	FirebaseRtdbError,
-} from "../../src/core/index.ts";
+import { AUTH_EMULATOR_URL, createClient, EMULATOR_URL, FirebaseRtdbError } from "../../src/core/index.ts";
 
 // Against the real Auth and Realtime Database emulators. Runs only inside
 // `pnpm test:emulator`, which sets FIREBASE_RTDB_EMULATOR_TEST=1 inside
@@ -16,13 +10,15 @@ import {
 
 const running =
 	process.env.FIREBASE_RTDB_EMULATOR_TEST === "1" &&
-	Boolean(process.env.FIREBASE_DATABASE_EMULATOR_HOST && process.env.FIREBASE_AUTH_EMULATOR_HOST);
+	Boolean(
+		process.env.FIREBASE_DATABASE_EMULATOR_HOST &&
+			process.env.FIREBASE_AUTH_EMULATOR_HOST &&
+			process.env.GCLOUD_PROJECT,
+	);
 const skip = running ? false : "needs the Firebase emulators: run pnpm test:emulator";
 const path = `firebase-rtdb-test/${Date.now()}`;
 // emulators:exec sets GCLOUD_PROJECT; the rules apply to that project's default database only.
-const namespace = process.env.GCLOUD_PROJECT
-	? `${process.env.GCLOUD_PROJECT}-default-rtdb`
-	: DEFAULT_EMULATOR_NAMESPACE;
+const namespace = `${process.env.GCLOUD_PROJECT}-default-rtdb`;
 
 const signUp = async (email: string, password: string) => {
 	const response = await fetch(

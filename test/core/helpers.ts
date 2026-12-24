@@ -2,7 +2,7 @@ export type Call = { url: URL; init: RequestInit };
 export type Handler = (call: Call) => Response | Promise<Response>;
 
 /** A scripted fetch: each request is answered by the next handler in order. */
-export function scriptedFetch(...handlers: (Handler | Response)[]) {
+export const scriptedFetch = (...handlers: (Handler | Response)[]) => {
 	const calls: Call[] = [];
 	const fetch = async (input: string, init: RequestInit): Promise<Response> => {
 		const call = { url: new URL(input), init };
@@ -18,7 +18,7 @@ export function scriptedFetch(...handlers: (Handler | Response)[]) {
 		return call;
 	};
 	return { fetch, calls, callAt, remaining: () => handlers.length };
-}
+};
 
 export const json = (value: unknown, status = 200) =>
 	new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json" } });
@@ -43,3 +43,6 @@ export const hang: Handler = ({ init }) =>
 	new Promise((_, reject) => {
 		init.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
 	});
+
+/** The emulator database the unit tests name; no real emulator is involved. */
+export const NAMESPACE = "demo-test-default-rtdb";

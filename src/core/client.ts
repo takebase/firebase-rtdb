@@ -10,15 +10,7 @@ import {
 	requestSignal,
 	transportError,
 } from "./http.ts";
-import {
-	AUTH_EMULATOR_URL,
-	cleanPath,
-	DEFAULT_EMULATOR_NAMESPACE,
-	EMULATOR_URL,
-	isValidKey,
-	parseLiveOrigin,
-	ROOT_PATH,
-} from "./paths.ts";
+import { AUTH_EMULATOR_URL, cleanPath, EMULATOR_URL, isValidKey, parseLiveOrigin, ROOT_PATH } from "./paths.ts";
 
 type ClientOptions = {
 	/** EMULATOR_URL selects the local emulator; anything else must be an HTTPS Firebase origin. */
@@ -27,7 +19,11 @@ type ClientOptions = {
 	apiKey?: string;
 	email?: string;
 	password?: string;
-	/** Emulator database name (its ?ns= value). Ignored for Firebase. */
+	/**
+	 * Required with the emulator: the database name (its ?ns= value), "<project>-default-rtdb"
+	 * of the project the emulators run under, the only database its rules are loaded into.
+	 * Ignored for Firebase.
+	 */
 	emulatorNamespace?: string;
 	/**
 	 * Emulator only: AUTH_EMULATOR_URL makes the client sign in as email through the
@@ -163,7 +159,14 @@ const queryParams = (query: QueryOptions): Record<string, string> | null => {
 const resolveTarget = (options: ClientOptions, fetch: Fetch, timeoutMs: number): Target => {
 	const { databaseURL } = options;
 	if (typeof databaseURL === "string" && databaseURL.replace(/\/$/, "") === EMULATOR_URL) {
-		const namespace = options.emulatorNamespace || DEFAULT_EMULATOR_NAMESPACE;
+		const namespace = options.emulatorNamespace;
+		// No default: a guessed name is a database without the project's rules, where every check passes.
+		if (namespace === undefined || namespace === "") {
+			throw fail(
+				"invalid_options",
+				"emulator namespace is required: set emulatorNamespace to <project>-default-rtdb of the project the emulators run under",
+			);
+		}
 		if (!isValidKey(namespace)) throw fail("invalid_options", "emulator namespace must be a valid Firebase key");
 		const { authEmulatorURL } = options;
 		if (authEmulatorURL === undefined) return { origin: EMULATOR_URL, namespace, tokens: null, mode: "emulator" };

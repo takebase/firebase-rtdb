@@ -215,8 +215,14 @@ try {
 ### Emulator
 
 ```ts
-const client = createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: DEFAULT_EMULATOR_NAMESPACE });
+const client = createClient({ databaseURL: EMULATOR_URL, emulatorNamespace: "demo-takebase-default-rtdb" });
 ```
+
+`emulatorNamespace` is required with `EMULATOR_URL`: it must be
+`<project>-default-rtdb` of the `--project` the emulators run under, the only
+database the rules are loaded into. Without it, or empty, `createClient` throws
+`invalid_options`; there is no default, because a guessed name is a database
+without the project's rules, where every check passes.
 
 By default credentials are ignored. Requests carry `ns=<namespace>` and
 `Authorization: Bearer owner`, which bypasses the database rules (useful for test
@@ -229,6 +235,7 @@ import { AUTH_EMULATOR_URL, createClient, EMULATOR_URL } from "@takebase/firebas
 
 const user = createClient({
 	databaseURL: EMULATOR_URL,
+	emulatorNamespace: "demo-takebase-default-rtdb",
 	authEmulatorURL: AUTH_EMULATOR_URL, // http://127.0.0.1:9099
 	email: "user@example.com",
 	password: "local-test-password",

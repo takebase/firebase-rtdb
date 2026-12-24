@@ -4,9 +4,6 @@ const EMULATOR_URL = "http://127.0.0.1:9000";
 /** The only accepted Auth emulator origin, for signing in to the database emulator as a real user. */
 const AUTH_EMULATOR_URL = "http://127.0.0.1:9099";
 
-/** Emulator database name (its ?ns= value) used when none is configured. */
-const DEFAULT_EMULATOR_NAMESPACE = "demo-otp-local-default-rtdb";
-
 /** The database root; accepted only by getShallow. */
 const ROOT_PATH = "/";
 
@@ -77,13 +74,4 @@ const cleanPath = (path: string): string | null => {
 	return trimmed.split("/").every(isValidKey) ? trimmed : null;
 };
 
-export {
-	AUTH_EMULATOR_URL,
-	cleanPath,
-	DEFAULT_EMULATOR_NAMESPACE,
-	EMULATOR_URL,
-	isFirebaseHost,
-	isValidKey,
-	parseLiveOrigin,
-	ROOT_PATH,
-};
+export { AUTH_EMULATOR_URL, cleanPath, EMULATOR_URL, isFirebaseHost, isValidKey, parseLiveOrigin, ROOT_PATH };
