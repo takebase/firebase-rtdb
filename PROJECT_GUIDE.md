@@ -2,11 +2,11 @@
 
 ## Project identity
 
-- Multica project: **takebase/firebase-rtdb** (`00ddb0ab-ec04-4f03-bf3b-e7d83a025cfc`).
-- Workspace: **Segutrends** (`237ef0f7-262b-4830-9d1a-c86b40b59fda`).
+- Multica project: **takebase/firebase-rtdb** (`47a08b2e-5c15-42be-ba42-6e67f27da8f5`).
+- Workspace: **takebase** (`32f24547-641f-44e5-bea6-00215020cdf6`).
 - Attached local root: `/Volumes/Workspace/dev-drakecall/packages/node/takebase/firebase-rtdb`.
-- Product: `@takebase/firebase-rtdb`, a REST-only Firebase Realtime Database client for Cloudflare Workers and Node.js. Its main consumer is the Takebase framework (Multica project Takebase, `6f84dfa1-a433-4994-bcc1-9a79819f297f`, repository `takebase/takebase`).
-- Origin: SEGU-240 copied the private company package `@segutrends/segufirebase` 0.0.2 into the Takebase monorepo on 2026-10-24; it was then split into this repository with its history kept. SEGU-264 made it standalone.
+- Product: `@takebase/firebase-rtdb`, a REST-only Firebase Realtime Database client for Cloudflare Workers and Node.js. Its main consumer is the Takebase framework (Multica project Takebase, `bbfd9bdd-64a8-477e-af72-98bda7b71493`, repository `takebase/takebase`).
+- Origin: SEGU-240 copied the private company package `@segutrends/segufirebase` 0.0.2 into the Takebase monorepo on 2026-10-24; it was then split into this repository with its history kept. SEGU-264 made it standalone. Since TAKE-43 (2026-12-22) `src/core/` and `test/core/` are a renamed copy written by an export run from the upstream repository.
 
 Verify stored identity against the authenticated Multica CLI and the current folder before work. If the human has not named the project, ask. Never reuse another project's identity.
 
@@ -21,8 +21,10 @@ OpenCode plans; the human starts Claude Code to implement the selected issue. Mu
 
 ## Repository layout
 
-- `src/`: `index.ts` (public exports), `client.ts`, `auth.ts`, `http.ts`, `paths.ts`, `errors.ts`.
-- `test/`: unit tests with a scripted `fetch` (`client.test.ts`, `takebase-additions.test.ts`, `helpers.ts`) and `emulator.test.ts`, skipped unless the Firebase emulators are running.
+- `src/index.ts`: the package entry; re-exports the public API from `src/core/index.ts`.
+- `src/core/`: `index.ts`, `client.ts`, `auth.ts`, `http.ts`, `paths.ts`, `errors.ts` and `SYNCED_FROM` (the upstream commit).
+- `test/core/`: `node:test` unit tests with a scripted `fetch` (`client.test.ts`, `helpers.ts`) and `emulator.test.ts`, skipped unless `FIREBASE_RTDB_EMULATOR_TEST` is set.
+- `src/core/` and `test/core/` are generated: every export clears and rewrites both. Never edit them or put this package's own files there; this package's own code goes beside them.
 - `firebase.json`, `.firebaserc` (demo alias only), `database.rules.json` (deny all): local emulator configuration only.
 - `.gitea/workflows/ci.yml`: Gitea Actions CI.
 
@@ -33,7 +35,7 @@ Run from the repository root with Node 24.21.0 and pnpm 12.15.0 (verified in SEG
 - `pnpm install --frozen-lockfile`
 - `pnpm lint`, `pnpm format`
 - `pnpm typecheck`
-- `pnpm test` (unit tests; the emulator test is skipped)
+- `pnpm test` (`node --test --experimental-strip-types test/core/*.test.ts`; the emulator test is skipped)
 - `pnpm build` (emits `dist/`)
 - `pnpm test:emulator`: `firebase emulators:exec --only auth,database --project demo-takebase` around the emulator test. Needs firebase-tools and Java; local evidence only, not run in CI.
 
@@ -41,7 +43,7 @@ Firebase is local only: demo-* projects and emulators. No remote Firebase, deplo
 
 ## Evidence and review
 
-Before edits: `wavelens status --repo <root>`, then `wavelens begin <issue-key> --repo <root> --wave <label> --workspace-id 237ef0f7-262b-4830-9d1a-c86b40b59fda`, and require the recorded baseline. Run checks through `wavelens record --repo <root> --scope local -- <command>`. At each checkpoint post a Multica comment and run `wavelens preview --no-open --publish --repo <root>`; local copies go to the git-ignored `reviews/`.
+Before edits: `wavelens status --repo <root>`, then `wavelens begin <issue-key> --repo <root> --wave <label> --workspace-id 32f24547-641f-44e5-bea6-00215020cdf6`, and require the recorded baseline. Run checks through `wavelens record --repo <root> --scope local -- <command>`. At each checkpoint post a Multica comment and run `wavelens preview --no-open --publish --repo <root>`; local copies go to the git-ignored `reviews/`.
 
 ## Git, Gitea and GitHub
 
@@ -52,7 +54,7 @@ Before edits: `wavelens status --repo <root>`, then `wavelens begin <issue-key> 
 
 ## License and publishing
 
-`"private": true` with no license. Not published to npm, and the GitHub mirror stays private, until the Takebase license is chosen (SEGU-239).
+MIT, copyright Segutrends (SEGU-336, chosen in SEGU-239). Still `"private": true` and not published to npm.
 
 ## Durable instruction ownership
 

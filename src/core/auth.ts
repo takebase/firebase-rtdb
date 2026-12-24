@@ -1,5 +1,6 @@
 import { fail } from "./errors.ts";
 import { abortable, discard, type Fetch, isParsed, parseJson, readLimited } from "./http.ts";
+import { AUTH_EMULATOR_URL } from "./paths.ts";
 
 /** Where sign-in and refresh go: Google's Auth APIs, or the local Auth emulator. */
 type AuthEndpoints = Readonly<{ signIn: string; refresh: string }>;
@@ -9,12 +10,11 @@ const GOOGLE_AUTH: AuthEndpoints = Object.freeze({
 	refresh: "https://securetoken.googleapis.com/v1/token",
 });
 
-/** The Auth emulator serves the same APIs under its own origin. */
-const emulatorAuth = (origin: string): AuthEndpoints =>
-	Object.freeze({
-		signIn: `${origin}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword`,
-		refresh: `${origin}/securetoken.googleapis.com/v1/token`,
-	});
+/** The Auth emulator serves the same APIs under its fixed local origin. */
+const EMULATOR_AUTH: AuthEndpoints = Object.freeze({
+	signIn: `${AUTH_EMULATOR_URL}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword`,
+	refresh: `${AUTH_EMULATOR_URL}/securetoken.googleapis.com/v1/token`,
+});
 const MAX_AUTH_RESPONSE_BYTES = 64 * 1024;
 const EXPIRY_MARGIN_MS = 30_000;
 
@@ -130,5 +130,5 @@ const createPasswordTokens = (
 	return Object.freeze({ token: getToken, invalidate, close });
 };
 
-export type { AuthEndpoints, PasswordTokens };
-export { createPasswordTokens, emulatorAuth, GOOGLE_AUTH };
+export type { PasswordTokens };
+export { createPasswordTokens, EMULATOR_AUTH, GOOGLE_AUTH };

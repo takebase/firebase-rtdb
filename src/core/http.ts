@@ -23,7 +23,11 @@ const transportError = (error: unknown, signal: AbortSignal, caller?: AbortSigna
  * aborts. Guards against a fetch or body stream that ignores its signal.
  */
 const abortable = <T>(promise: Promise<T>, signal: AbortSignal): Promise<T> => {
-	if (signal.aborted) return Promise.reject(signal.reason);
+	if (signal.aborted) {
+		// Mark the promise handled: a caller that gave up must not turn its later failure unhandled.
+		promise.catch(() => {});
+		return Promise.reject(signal.reason);
+	}
 	return new Promise<T>((resolve, reject) => {
 		const onAbort = () => reject(signal.reason);
 		signal.addEventListener("abort", onAbort, { once: true });
@@ -92,7 +96,7 @@ const readLimited = async (response: Response, maxBytes: number, signal: AbortSi
 /** Strict UTF-8 JSON decoding; returns NO_VALUE on any failure. */
 const parseJson = (bytes: Uint8Array): unknown => {
 	try {
-		return JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes));
+		return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
 	} catch {
 		return NO_VALUE;
 	}

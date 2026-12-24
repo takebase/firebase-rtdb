@@ -43,7 +43,7 @@ Before presenting/staging, check that this brief includes exact identity, accept
 
 ## Project identity and safeguards
 
-Read and reverify PROJECT_GUIDE.md. Expected project: takebase/firebase-rtdb `00ddb0ab-ec04-4f03-bf3b-e7d83a025cfc`; workspace `237ef0f7-262b-4830-9d1a-c86b40b59fda`; root `/Volumes/Workspace/dev-drakecall/packages/node/takebase/firebase-rtdb`. Resolve the current profile, selected issue and wave; none is implicitly selected by this skill. Only the commands listed in PROJECT_GUIDE.md are verified; planned paths are not implemented paths.
+Read and reverify PROJECT_GUIDE.md. Expected project: takebase/firebase-rtdb `47a08b2e-5c15-42be-ba42-6e67f27da8f5`; workspace `32f24547-641f-44e5-bea6-00215020cdf6`; root `/Volumes/Workspace/dev-drakecall/packages/node/takebase/firebase-rtdb`. Resolve the current profile, selected issue and wave; none is implicitly selected by this skill. Only the commands listed in PROJECT_GUIDE.md are verified; planned paths are not implemented paths.
 
 Gather the selected wave's issues, sub-issues, latest comments, accepted plan and decisions through direct Multica CLI reads before mapping code. Direct CLI recordkeeping is allowed without agent dispatch; read before writing, preserve unrelated content and read back saved results. Prefer supported file/stdin flags over interpreter wrappers. Never bypass safety protections or save placeholder descriptions.
 

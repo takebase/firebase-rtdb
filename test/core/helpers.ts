@@ -1,11 +1,4 @@
 export type Call = { url: URL; init: RequestInit };
-
-/** The recorded call at index, failing the test if it was never made. */
-export const at = (calls: Call[], index: number): Call => {
-	const call = calls[index];
-	if (!call) throw new Error(`expected request #${index}`);
-	return call;
-};
 export type Handler = (call: Call) => Response | Promise<Response>;
 
 /** A scripted fetch: each request is answered by the next handler in order. */
@@ -18,7 +11,13 @@ export const scriptedFetch = (...handlers: (Handler | Response)[]) => {
 		if (!handler) throw new Error(`unexpected request ${init.method} ${call.url.pathname}`);
 		return handler instanceof Response ? handler : handler(call);
 	};
-	return { fetch, calls, remaining: () => handlers.length };
+	/** The request at index i; fails the test when fewer requests were made. */
+	const callAt = (i: number): Call => {
+		const call = calls[i];
+		if (!call) throw new Error(`expected request ${i}, got ${calls.length}`);
+		return call;
+	};
+	return { fetch, calls, callAt, remaining: () => handlers.length };
 };
 
 export const json = (value: unknown, status = 200) =>
@@ -44,3 +43,6 @@ export const hang: Handler = ({ init }) =>
 	new Promise((_, reject) => {
 		init.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
 	});
+
+/** The emulator database the unit tests name; no real emulator is involved. */
+export const NAMESPACE = "demo-test-default-rtdb";
