@@ -53,6 +53,7 @@ await client.update(`jobs/0123456789abcdef/${id}`, { status: "processed", update
 | `update(path, fields)` | `PATCH ?print=silent` | `204`; field names may be nested `a/b` paths |
 | `push(path, value)` | `POST` | the generated key, validated as a Firebase key |
 | `delete(path)` | `DELETE ?print=silent` | `204` |
+| `setIfMatch(path, value, etag)` | `PUT` with `If-Match` | `200` or `204` |
 | `deleteIfMatch(path, etag)` | `DELETE` with `If-Match` | `200` or `204` |
 
 Paths are one or more Firebase keys separated by `/`; surrounding slashes are
@@ -140,8 +141,23 @@ again before deciding. Nothing is retried. After `timeout`, `aborted` or
 spaces, control or non-ASCII characters is `invalid_value`. An absent value also
 has an ETag.
 
-Queries, ETags and conditional deletes were checked against the local emulator,
-not yet against a live database.
+### Conditional writes
+
+```ts
+const { value, etag } = await client.getWithETag<{ revision: number }>("collections/users");
+await client.setIfMatch("collections/users", { revision: (value?.revision ?? 0) + 1 }, etag);
+```
+
+`setIfMatch` replaces the value only if it still has the ETag that
+`getWithETag` returned, so two writers cannot overwrite each other unnoticed.
+If the value changed in between, Firebase writes nothing and the call fails
+with `precondition_failed`: read again, apply the change to the new value and
+try again. Nothing is retried. The ETag rules and the uncertainty after
+`timeout`, `aborted` or `connection_failed` are the same as for `deleteIfMatch`.
+The value is checked like `set`'s (`invalid_value` when it is not JSON).
+
+Queries, ETags, conditional deletes and conditional writes were checked against
+the local emulator, not yet against a live database.
 
 ### Cloudflare Workers
 
@@ -175,7 +191,7 @@ All failures are `FirebaseRtdbError` with one of these `code` values:
 | `unavailable` | `408`, `429` or `5xx` from the database; try again later |
 | `request_failed` | any other unexpected status, including redirects |
 | `query_rejected` | `400` to a `query`, usually a missing `.indexOn` |
-| `precondition_failed` | the value changed since its ETag was read; nothing was deleted |
+| `precondition_failed` | the value changed since its ETag was read; nothing was written or deleted |
 | `response_too_large` | response body larger than `maxResponseBytes` |
 | `invalid_response` | body not JSON, a missing ETag, a query reply that is not a set of children, an invalid push key, or a shallow reply that is not keys mapped to `true` |
 | `closed` | `close()` was called |

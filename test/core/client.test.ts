@@ -598,6 +598,65 @@ test("deleteIfMatch sends the exact ETag and accepts 200 or 204", async () => {
 	assert.deepEqual([...callAt(0).url.searchParams.keys()], ["ns"]);
 });
 
+test("setIfMatch sends the value with the exact ETag and accepts 200 or 204", async () => {
+	const { fetch, callAt } = scriptedFetch(
+		() => json({ revision: 2 }),
+		() => empty(),
+	);
+	const client = createClient({ databaseURL: EMULATOR_URL, fetch });
+	assert.equal(await client.setIfMatch("a/b", { revision: 2, at: SERVER_TIMESTAMP }, '"e+/1="'), undefined);
+	assert.equal(await client.setIfMatch("a/b", null, "e2"), undefined);
+	const put = callAt(0);
+	assert.equal(put.init.method, "PUT");
+	assert.equal(put.url.pathname, "/a/b.json");
+	assert.equal(put.init.body, '{"revision":2,"at":{".sv":"timestamp"}}');
+	const headers = new Headers(put.init.headers);
+	assert.equal(headers.get("If-Match"), '"e+/1="');
+	assert.equal(headers.get("Content-Type"), "application/json");
+	// No print=silent: Firebase refuses it on a conditional write.
+	assert.deepEqual([...put.url.searchParams.keys()], ["ns"]);
+	assert.equal(callAt(1).init.body, "null");
+});
+
+test("setIfMatch rejects unusable ETags and values before any request", async () => {
+	const { fetch, calls } = scriptedFetch();
+	const client = createClient({ databaseURL: EMULATOR_URL, fetch });
+	for (const etag of ["", "*", " * ", "a\r\nX: 1", "a\0", "\u20ac", undefined, null, 1]) {
+		await assert.rejects(client.setIfMatch("a", 1, etag as never), {
+			code: "invalid_value",
+			message: "ETag must be one returned by getWithETag",
+		});
+	}
+	await rejectsWith(client.setIfMatch("a", undefined, "e1"), "invalid_value");
+	await rejectsWith(client.setIfMatch("a", 1n, "e1"), "invalid_value");
+	await rejectsWith(client.setIfMatch("a//b", 1, "e1"), "invalid_path");
+	assert.equal(calls.length, 0);
+});
+
+test("setIfMatch reports a 412 as precondition_failed, sent once and without details", async () => {
+	const { fetch, calls } = scriptedFetch(
+		signIn("secret-id-token"),
+		() => new Response('{"v":"current-value"}', { status: 412, headers: { ETag: "new-etag" } }),
+	);
+	const error = await createClient({ ...live, fetch })
+		.setIfMatch("collections/abc", { v: "secret-value" }, "old-etag")
+		.catch((e: unknown) => e);
+	assert.ok(error instanceof FirebaseRtdbError);
+	assert.equal(error.code, "precondition_failed");
+	assert.equal(calls.length, 2);
+	const text = `${error.message} ${error.stack ?? ""} ${JSON.stringify(error)}`;
+	for (const secret of [
+		"secret-id-token",
+		"collections/abc",
+		"current-value",
+		"secret-value",
+		"old-etag",
+		"new-etag",
+	]) {
+		assert.equal(text.includes(secret), false, secret);
+	}
+});
+
 test("deleteIfMatch rejects unusable ETags before any request", async () => {
 	const { fetch, calls } = scriptedFetch();
 	const client = createClient({ databaseURL: EMULATOR_URL, fetch });
@@ -627,13 +686,14 @@ test("a 412 is precondition_failed, sent once and without details", async () => 
 	}
 });
 
-test("query, getWithETag and deleteIfMatch fail once closed", async () => {
+test("query and the ETag operations fail once closed", async () => {
 	const { fetch, calls } = scriptedFetch();
 	const client = createClient({ ...live, fetch });
 	client.close();
 	await rejectsWith(client.query("a", byTs), "closed");
 	await rejectsWith(client.getWithETag("a"), "closed");
 	await rejectsWith(client.deleteIfMatch("a", "e1"), "closed");
+	await rejectsWith(client.setIfMatch("a", 1, "e1"), "closed");
 	assert.equal(calls.length, 0);
 });
 
@@ -641,26 +701,36 @@ const operations: ((client: FirebaseClient, path: string, signal?: AbortSignal) 
 	(client, path, signal) => client.query(path, byTs, { signal }),
 	(client, path, signal) => client.getWithETag(path, { signal }),
 	(client, path, signal) => client.deleteIfMatch(path, "e1", { signal }),
+	(client, path, signal) => client.setIfMatch(path, { v: 1 }, "e1", { signal }),
 ];
 
-test("concurrent query, getWithETag and deleteIfMatch share one sign-in and one refresh", async () => {
+test("concurrent query and ETag operations share one sign-in and one refresh", async () => {
 	const ok = () => withETag({}, "e1");
-	const { fetch, calls, callAt } = scriptedFetch(signIn(), ok, ok, ok, () => json({}, 403), refreshed(), ok, ok, ok);
+	const { fetch, calls, callAt } = scriptedFetch(
+		signIn(),
+		...operations.map(() => ok),
+		() => json({}, 403),
+		refreshed(),
+		...operations.map(() => ok),
+	);
+	const n = operations.length;
+	const first = Array<string>(n).fill("id-token-1");
+	const second = Array<string>(n).fill("id-token-2");
 	const client = createClient({ ...live, fetch });
 	const tokens = (from: number) => calls.slice(from).map((call) => call.url.searchParams.get("auth"));
 
 	await Promise.all(operations.map((run) => run(client, "a")));
-	assert.equal(calls.length, 4);
-	assert.deepEqual(tokens(1), ["id-token-1", "id-token-1", "id-token-1"]);
+	assert.equal(calls.length, 1 + n);
+	assert.deepEqual(tokens(1), first);
 
 	await rejectsWith(client.get("a"), "denied");
 	await Promise.all(operations.map((run) => run(client, "a")));
-	assert.equal(calls.length, 9);
-	assert.equal(callAt(5).url.hostname, "securetoken.googleapis.com");
-	assert.deepEqual(tokens(6), ["id-token-2", "id-token-2", "id-token-2"]);
+	assert.equal(calls.length, 3 + 2 * n);
+	assert.equal(callAt(2 + n).url.hostname, "securetoken.googleapis.com");
+	assert.deepEqual(tokens(3 + n), second);
 });
 
-test("query, getWithETag and deleteIfMatch share the request rules", async () => {
+test("query and the ETag operations share the request rules", async () => {
 	for (const run of operations) {
 		const untouched = scriptedFetch();
 		const local = createClient({ databaseURL: EMULATOR_URL, fetch: untouched.fetch });

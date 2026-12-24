@@ -88,10 +88,12 @@ type FirebaseClient = Readonly<{
 		query: QueryOptions,
 		options?: RequestOptions,
 	) => Promise<Readonly<Record<string, T>>>;
-	/** Reads the value at path with its ETag, for deleteIfMatch. An absent value is null and also has an ETag. */
+	/** Reads the value at path with its ETag, for setIfMatch and deleteIfMatch. An absent value is null and also has an ETag. */
 	getWithETag: <T = unknown>(path: string, options?: RequestOptions) => Promise<ETagged<T>>;
 	/** Replaces the value at path. */
 	set: (path: string, value: unknown, options?: RequestOptions) => Promise<void>;
+	/** Replaces the value at path only if it still has this ETag; otherwise "precondition_failed". Never retried. */
+	setIfMatch: (path: string, value: unknown, etag: string, options?: RequestOptions) => Promise<void>;
 	/** Merges fields into the value at path; field names may be nested "a/b" paths. */
 	update: (path: string, fields: Record<string, unknown>, options?: RequestOptions) => Promise<void>;
 	/** Adds value under a new server-generated key at path and returns the key. */
@@ -104,8 +106,8 @@ type FirebaseClient = Readonly<{
 	close: () => void;
 }>;
 
-/** "none": 204 after print=silent. "json" and "etagged": a 200 body. "deleted": 200 or 204, body unread. */
-type Expect = "none" | "json" | "etagged" | "deleted";
+/** "none": 204 after print=silent. "json" and "etagged": a 200 body. "unread": 200 or 204, body unread. */
+type Expect = "none" | "json" | "etagged" | "unread";
 type Extras = Readonly<{
 	/** Accept ROOT_PATH as the database root. */
 	root?: boolean;
@@ -256,7 +258,7 @@ const createClient = (options: ClientOptions): FirebaseClient => {
 			}
 			if (
 				(expect === "none" && response.status === 204) ||
-				(expect === "deleted" && (response.status === 200 || response.status === 204))
+				(expect === "unread" && (response.status === 200 || response.status === 204))
 			) {
 				discard(response);
 				return undefined;
@@ -317,6 +319,15 @@ const createClient = (options: ClientOptions): FirebaseClient => {
 		await rest("PUT", path, value, "none", request);
 	};
 
+	const setIfMatch = async (path: string, value: unknown, etag: string, request?: RequestOptions): Promise<void> => {
+		if (!isETag(etag)) throw fail("invalid_value", "ETag must be one returned by getWithETag");
+		// No print=silent: Firebase rejects it on a conditional write and answers with the stored value.
+		await rest("PUT", path, value, "unread", request, {
+			headers: { "If-Match": etag },
+			errors: { 412: "precondition_failed" },
+		});
+	};
+
 	const update = async (path: string, fields: Record<string, unknown>, request?: RequestOptions): Promise<void> => {
 		if (typeof fields !== "object" || fields === null || Array.isArray(fields)) throw fail("invalid_value");
 		await rest("PATCH", path, fields, "none", request);
@@ -336,7 +347,7 @@ const createClient = (options: ClientOptions): FirebaseClient => {
 	const deleteIfMatch = async (path: string, etag: string, request?: RequestOptions): Promise<void> => {
 		if (!isETag(etag)) throw fail("invalid_value", "ETag must be one returned by getWithETag");
 		// No print=silent: Firebase rejects it on a conditional delete.
-		await rest("DELETE", path, undefined, "deleted", request, {
+		await rest("DELETE", path, undefined, "unread", request, {
 			headers: { "If-Match": etag },
 			errors: { 412: "precondition_failed" },
 		});
@@ -354,6 +365,7 @@ const createClient = (options: ClientOptions): FirebaseClient => {
 		query,
 		getWithETag,
 		set,
+		setIfMatch,
 		update,
 		push,
 		delete: remove,
